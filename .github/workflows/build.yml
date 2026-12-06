@@ -1,0 +1,47 @@
+name: Build Windows exe
+on:
+  push:
+    branches: [main]
+    tags: ['v*']
+  workflow_dispatch:
+permissions:
+  contents: write
+jobs:
+  windows:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Install dependencies
+        run: |
+          python -m pip install --upgrade pip
+          pip install -r requirements.txt pyinstaller
+      - name: Build exe
+        run: >
+          pyinstaller --noconfirm --onefile --windowed
+          --name "Arrival-Lower-Third-Maker"
+          --add-data "fonts;fonts"
+          --collect-all imageio_ffmpeg
+          --collect-all resvg_py
+          app.py
+      - name: Smoke test (exe renders a clip)
+        shell: pwsh
+        run: |
+          $p = Start-Process -FilePath "dist\Arrival-Lower-Third-Maker.exe" -ArgumentList '--cli','"Test Church"','"Chennai"','"test.mp4"','green' -Wait -PassThru
+          if ($p.ExitCode -ne 0) { throw "exe exited with $($p.ExitCode)" }
+          if (-not (Test-Path test.mp4)) { throw "no output" }
+          if ((Get-Item test.mp4).Length -lt 200000) { throw "output too small" }
+          Get-Item test.mp4
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Arrival-Lower-Third-Maker
+          path: |
+            dist/Arrival-Lower-Third-Maker.exe
+            test.mp4
+      - name: Release (on tag)
+        if: startsWith(github.ref, 'refs/tags/v')
+        uses: softprops/action-gh-release@v2
+        with:
+          files: dist/Arrival-Lower-Third-Maker.exe
